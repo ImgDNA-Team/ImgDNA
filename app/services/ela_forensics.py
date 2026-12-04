@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageOps
 from skimage.metrics import structural_similarity
 
-VERSION = "ela-compare-0.4"
+VERSION = "ela-compare-0.5"
 
 
 # ---------------------------------------------------------------- preprocessing
@@ -183,6 +183,9 @@ def compare_to_reference(sub_im, ref_im, work_side=1024, ssim_thresh=0.6, min_ar
     mask = ((smap < ssim_thresh) & (absdiff > 25)).astype(np.uint8)
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     mask = cv2.dilate(mask, np.ones((9, 9), np.uint8))
+    # Merge nearby fragments before the min-area filter: a blur over text only changes the thin
+    # strokes, which leaves several tiny pieces that would each be dropped on their own.
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((CLOSE_KERNEL, CLOSE_KERNEL), np.uint8))
     n, lab, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     boxes = []
     for i in range(1, n):
@@ -202,7 +205,8 @@ def compare_to_reference(sub_im, ref_im, work_side=1024, ssim_thresh=0.6, min_ar
 
 
 # ------------------------------------------------------- API-contract wrapper
-MISMATCH_HASH = 0.65       # dHash similarity: ~0.5 for unrelated images, >0.85 for the same image after resize/recompress/local edit
+CLOSE_KERNEL = 21          # px at the 1024 working size; merges comparison fragments closer than this
+MISMATCH_HASH = 0.65      # dHash similarity: ~0.5 for unrelated images, >0.85 for the same image after resize/recompress/local edit
 MISMATCH_SSIM = 0.3        # below this AND changed_fraction above MISMATCH_CHANGED -> not the same image
 MISMATCH_CHANGED = 0.5     # (initial guesses; calibrate on real data in Week 2)
 JPEG_FORMATS = {"JPEG", "MPO"}   # Pillow reports many phone JPEGs as "MPO"
