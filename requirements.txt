@@ -8,3 +8,11 @@ scikit-image
 # tests
 pytest
 httpx
+python-multipart
+sqlalchemy>=2.0
+psycopg2-binary
+alembic
+imagehash
+python-dotenv
+torch
+torchvision
