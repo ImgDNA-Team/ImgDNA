@@ -143,3 +143,20 @@ def test_comparison_backed_regions_rank_above_ela_only_ones():
     cmp_ = [dict(x=100, y=100, w=100, h=100, score=0.40)]                    # real difference vs the original
     regs = build_regions(ela, (1000, 1000), cmp_, (1000, 1000))
     assert regs[0]["sources"] == ["comparison"] and regs[1]["sources"] == ["ela"] and regs[0]["id"] == 1
+
+
+def test_blurred_small_text_is_found_after_merging_fragments():
+    """Blurring small text only changes thin strokes; the fragments must merge so the region survives min-area."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    from app.services import ela_forensics as ef
+
+    img = np.full((480, 800, 3), 30, np.uint8)
+    for i, y in enumerate(range(60, 420, 48)):
+        cv2.putText(img, f"10.128.20.{100 + i}  value {i * 7}", (40, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (235, 235, 235), 1)
+    edited = img.copy()
+    edited[150:200, 40:460] = cv2.GaussianBlur(edited[150:200, 40:460], (0, 0), 2)
+    res = ef.compare_to_reference(Image.fromarray(edited), Image.fromarray(img))
+    assert res["boxes"], "blurred text should yield a region (it was dropped when fragments stayed separate)"
+    assert max(b["w"] for b in res["boxes"]) > 150
