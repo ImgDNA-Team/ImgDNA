@@ -16,3 +16,4 @@ imagehash
 python-dotenv
 torch
 torchvision
+streamlit>=1.32
