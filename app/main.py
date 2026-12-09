@@ -20,12 +20,14 @@ def read_root():
 def verify_image(
     image_path: str,
     reference_path: Optional[str] = None,
-    save_outputs: bool = False
+    save_outputs: bool = False,
+    expected_payload: Optional[str] = None
 ):
     result = pipeline.run_with_verdict(
         image_path=image_path,
         reference_path=reference_path,
-        output_dir=OUTPUT_DIR if save_outputs else None
+        output_dir=OUTPUT_DIR if save_outputs else None,
+        expected_payload=expected_payload
     )
 
     return result

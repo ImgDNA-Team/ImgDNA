@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import tempfile
 import textwrap
@@ -1421,39 +1422,61 @@ def main() -> None:
             with st.spinner("Running multi-layer forensic verification..."):
                 try:
                     pipeline = get_pipeline()
+
+                    # Keep all temporary files available until the pipeline
+                    # finishes and generated visual evidence has been loaded.
                     with tempfile.TemporaryDirectory() as tmpdir:
-                        suspect_path = save_upload(uploaded_file, tmpdir, "suspect")
+                        suspect_path = save_upload(
+                            uploaded_file, tmpdir, "suspect"
+                        )
+
                         ref_path = (
                             save_upload(reference_file, tmpdir, "reference")
                             if reference_file is not None
                             else None
                         )
 
-                        kwargs = {}
-                        if ref_path is not None:
-                            kwargs["reference_path"] = ref_path
-                        if expected_payload.strip():
-                            kwargs["expected_payload"] = expected_payload.strip()
+                        visual_output_dir = Path(tmpdir) / "visual_outputs"
+                        visual_output_dir.mkdir(parents=True, exist_ok=True)
 
-                        try:
-                            pipeline_out = pipeline.verify(suspect_path, **kwargs)
-                        except TypeError:
-                            pipeline_out = pipeline.verify(suspect_path)
+                        result = pipeline.run_with_verdict(
+                            image_path=suspect_path,
+                            reference_path=ref_path,
+                            output_dir=str(visual_output_dir),
+                            expected_payload=expected_payload.strip() or None,
+                        )
 
-                        if isinstance(pipeline_out, tuple):
-                            result = pipeline_out[0]
-                            outputs = pipeline_out[1] if len(pipeline_out) > 1 else {}
-                            heatmap_bytes = pipeline_out[2] if len(pipeline_out) > 2 else None
-                        else:
-                            result = pipeline_out
-                            outputs = result.get("visual_outputs", {}) or {}
-                            heatmap_bytes = result.get("heatmap_bytes")
+                        # Load Tampering images before TemporaryDirectory closes.
+                        tamper_result = (
+                            result.get("results", {}).get("tampering_result", {}) or {}
+                        )
+                        evidence = tamper_result.get("evidence", {}) or {}
+                        generated_files = evidence.get("outputs", {}) or {}
 
+                        outputs = {}
+                        for key, filename in generated_files.items():
+                            image_path = visual_output_dir / filename
+                            if image_path.is_file():
+                                outputs[key] = image_path.read_bytes()
+
+                        # Decode the AI detector's Grad-CAM image, if available.
+                        ai_result = (
+                            result.get("results", {}).get("deepfake_result", {}) or {}
+                        )
+                        heatmap_base64 = ai_result.get("heatmap_png_base64")
+                        heatmap_bytes = (
+                            base64.b64decode(heatmap_base64)
+                            if heatmap_base64
+                            else None
+                        )
+
+                        # Store the result and image bytes in Streamlit session state.
                         st.session_state["last_verification"] = {
                             "result": result,
                             "outputs": outputs,
                             "heatmap_bytes": heatmap_bytes,
                         }
+
                 except Exception as exc:
                     st.error(f"Verification failed: {exc}")
 

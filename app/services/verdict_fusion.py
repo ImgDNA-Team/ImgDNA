@@ -56,6 +56,7 @@ class VerdictFusionEngine:
             watermark_is_real
             and deepfake_is_real
             and watermark_found
+            and watermark_payload_matched is True
             and deepfake_label == "real"
             and not deepfake_error
             and tampering_status == "clean"
@@ -63,13 +64,8 @@ class VerdictFusionEngine:
             verdict = Verdict.AUTHENTIC
             reasons.append("Tampering detector found no signs of manipulation.")
             reasons.append("AI detector found no manipulation evidence.")
-            if watermark_payload_matched is True:
-                reasons.append("Invisible watermark found and matches the registered payload.")
-            else:
-                reasons.append(
-                    "Invisible watermark found, but its payload was not checked against a registry."
-                )
-
+            reasons.append("Invisible watermark found and matches the registered payload."
+)
         else:
             verdict = Verdict.INCONCLUSIVE
 
