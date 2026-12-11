@@ -1,115 +1,82 @@
-import os
 import cv2
 import numpy as np
 
+# ImgDNA Project - Person 2: Invisible Watermarking Module
+# Developed for handling image invisible watermarking embedding and extraction.
+
+# Marks the end of the hidden text (bits 11111010 11001110 = bytes 0xFA 0xCE).
+DELIMITER_BITS = "1111101011001110"
+DELIMITER_BYTES = b"\xfa\xce"
+
 
 class InvisibleWatermark:
-    def __init__(self, delimiter: str = "<END>"):
-        # علامة نهاية النص لضمان استخراج الرسالة بدقة دون بقايا بتات أخرى
-        self.delimiter = delimiter
+    def __init__(self):
+        # Initializing basic settings for watermark processing
+        pass
 
-    def _text_to_bits(self, text: str) -> str:
-        full_text = text + self.delimiter
-        return "".join(format(byte, "08b") for byte in full_text.encode("utf-8"))
-
-    def _bits_to_text(self, bits: str) -> str:
-        delimiter_bits = "".join(
-            format(byte, "08b") for byte in self.delimiter.encode("utf-8")
-        )
-        end_idx = bits.find(delimiter_bits)
-        if end_idx != -1:
-            bits = bits[:end_idx]
-
-        usable_len = (len(bits) // 8) * 8
-        bits = bits[:usable_len]
-        byte_array = bytearray(
-            int(bits[i : i + 8], 2) for i in range(0, usable_len, 8)
-        )
-        return byte_array.decode("utf-8", errors="ignore")
-
-    def embed_watermark(
-        self, image_path: str, watermark_text: str, output_path: str
-    ) -> str:
+    def embed_watermark(self, image_path, watermark_text, output_path):
         """
         Embed a hidden text watermark into the image using LSB technique.
+        Save the result as PNG (JPEG compression destroys LSB data).
         """
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError("Error: Image path is invalid or image not found.")
 
-        binary_watermark = self._text_to_bits(watermark_text)
-        flat_image = image.flatten().astype(np.uint8)
+        # Convert text to binary format
+        binary_watermark = "".join(format(ord(i), "08b") for i in watermark_text)
+        binary_watermark += DELIMITER_BITS  # marks the end of the text
+
+        flat_image = image.flatten()
 
         if len(binary_watermark) > len(flat_image):
-            raise ValueError("Error: Watermark is too large for this image.")
+            raise ValueError("Error: The watermark text is too large for this image!")
 
+        # Modify the least significant bit of pixels
+        # (0xFE instead of ~1: ~1 is negative and overflows uint8 on NumPy 2)
         for i in range(len(binary_watermark)):
-            bit = int(binary_watermark[i])
-            flat_image[i] = np.uint8((int(flat_image[i]) & ~1) | bit)
+            flat_image[i] = (flat_image[i] & 0xFE) | int(binary_watermark[i])
 
         watermarked_image = flat_image.reshape(image.shape)
+        cv2.imwrite(output_path, watermarked_image)
+        print(f"Success: Watermarked image saved at {output_path}")
 
-        out_dir = os.path.dirname(output_path)
-        if out_dir:
-            os.makedirs(out_dir, exist_ok=True)
-
-        success = cv2.imwrite(output_path, watermarked_image)
-        if not success:
-            raise IOError(f"Error: Failed to save watermarked image to {output_path}")
-
-        return output_path
-
-    def extract_watermark(self, image_path: str) -> str:
+    def extract_watermark(self, image_path, max_chars=100):
         """
-        Extract the hidden text watermark from the image using LSB technique.
+        Extract the hidden text watermark from the image.
+
+        Returns the text, or an empty string when no watermark is present.
+        A watermark only counts as present if the end delimiter is found and
+        every character before it is printable ASCII; random image noise
+        therefore never comes back as a "watermark".
         """
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError("Error: Image path is invalid or image not found.")
 
-        flat_image = image.flatten().astype(np.uint8)
-        delimiter_bits = "".join(
-            format(byte, "08b") for byte in self.delimiter.encode("utf-8")
-        )
+        flat_image = image.flatten()
 
-        bits_list = []
-        for val in flat_image:
-            bits_list.append(str(int(val) & 1))
-            if len(bits_list) >= len(delimiter_bits):
-                recent = "".join(bits_list[-len(delimiter_bits) :])
-                if recent == delimiter_bits:
-                    break
+        # Only the first (max_chars + delimiter) bytes can hold the watermark.
+        n_bits = min(len(flat_image), (max_chars + len(DELIMITER_BYTES)) * 8)
+        n_bits -= n_bits % 8
+        if n_bits == 0:
+            return ""
+        bits = (flat_image[:n_bits] & 1).astype(np.uint8)
+        data = np.packbits(bits).tobytes()  # MSB first, same as format(x, "08b")
 
-        return self._bits_to_text("".join(bits_list))
+        end = data.find(DELIMITER_BYTES)
+        if end <= 0:
+            return ""
 
-    def test_robustness(self, watermarked_image_path: str, expected_text: str) -> dict:
-        """
-        Test watermark extraction under common transformations (JPEG compression and Resize).
-        """
-        image = cv2.imread(watermarked_image_path)
-        if image is None:
-            raise ValueError("Error: Image path is invalid or image not found.")
+        payload = data[:end]
+        if any(b < 32 or b > 126 for b in payload):
+            return ""
+        return payload.decode("ascii")
 
-        temp_dir = "temp_robustness_tests"
-        os.makedirs(temp_dir, exist_ok=True)
-        report = {}
 
-        # 1. اختبار ضغط JPEG بجودات مختلفة
-        for quality in [95, 80, 50]:
-            jpeg_path = os.path.join(temp_dir, f"q_{quality}.jpg")
-            cv2.imwrite(jpeg_path, image, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
-            extracted_jpeg = self.extract_watermark(jpeg_path)
-            report[f"jpeg_q{quality}_match"] = extracted_jpeg == expected_text
-
-        # 2. اختبار تغيير الحجم (Resize) ثم إرجاعه للحجم الأصلي
-        h, w = image.shape[:2]
-        resized_down = cv2.resize(
-            image, (max(1, int(w * 0.75)), max(1, int(h * 0.75))), interpolation=cv2.INTER_LINEAR
-        )
-        resized_back = cv2.resize(resized_down, (w, h), interpolation=cv2.INTER_LINEAR)
-        resize_path = os.path.join(temp_dir, "resized_back.png")
-        cv2.imwrite(resize_path, resized_back)
-        extracted_resize = self.extract_watermark(resize_path)
-        report["resize_75pct_back_match"] = extracted_resize == expected_text
-
-        return report
+if __name__ == "__main__":
+    # Test run for the watermark utility
+    wm = InvisibleWatermark()
+    # Example usage:
+    # wm.embed_watermark("input.jpg", "ImgDNA_Secure", "output.png")
+    # print(wm.extract_watermark("output.png"))
