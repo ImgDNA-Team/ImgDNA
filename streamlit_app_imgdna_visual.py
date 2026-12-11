@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import io
 import json
-import math
 import tempfile
 import textwrap
 from pathlib import Path
@@ -36,228 +35,521 @@ def html_block(markup: str) -> None:
 
 
 # ============================== THEME STYLES ==============================
-# One palette per mode; every component below is styled from these variables.
-PALETTES = {
-    "Dark": {
-        "scheme": "dark", "bg": "#0b0618", "side": "#10092299", "card": "#170f2e", "soft": "#1e1440",
-        "line": "#3a2a6b", "text": "#f7f3ff", "body": "#d3c8f0", "muted": "#a495cc",
-        "cyan": "#22e4ff", "pink": "#ff4fd8", "lime": "#b6ff3c", "violet": "#9d7bff",
-        "glow": "0 14px 40px rgba(124, 58, 237, 0.22)",
-    },
-    "Light": {
-        "scheme": "light", "bg": "#fbf8ff", "side": "#f1eaffcc", "card": "#ffffff", "soft": "#f6f0ff",
-        "line": "#ddceff", "text": "#1c0f3d", "body": "#3d3162", "muted": "#6b5e91",
-        "cyan": "#007c99", "pink": "#c7128f", "lime": "#4d7c00", "violet": "#6d3df0",
-        "glow": "0 10px 30px rgba(109, 61, 240, 0.10)",
-    },
+DARK_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  color-scheme: dark;
+  --bg-main: #060d18;
+  --card-bg: rgba(14, 28, 48, 0.90);
+  --card-bg-soft: rgba(19, 37, 62, 0.72);
+  --card-border: rgba(94, 163, 232, 0.20);
+  --card-hover: rgba(56, 189, 248, 0.45);
+  --text-main: #f1f6fc;
+  --text-body: #b8c7da;
+  --text-muted: #869bb3;
+  --accent: #38bdf8;
+  --accent-secondary: #818cf8;
+  --banner-bg: linear-gradient(120deg, rgba(14, 33, 58, 0.96), rgba(26, 26, 66, 0.92));
+  --banner-border: rgba(56, 189, 248, 0.25);
+  --pill-bg: rgba(16, 185, 129, 0.14);
+  --pill-border: rgba(16, 185, 129, 0.35);
+  --pill-text: #6ee7b7;
+  --tag-bg: rgba(56, 189, 248, 0.12);
+  --tag-border: rgba(56, 189, 248, 0.30);
+  --tag-text: #7dd3fc;
+  --empty-bg: rgba(12, 25, 44, 0.55);
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.28);
 }
 
-
-def helix_uri() -> str:
-    """Build the DNA double-helix artwork used in the hero banner."""
-    a, b, rungs = [], [], []
-    for i in range(0, 421, 6):
-        offset = 38 * math.sin(i * 4 * math.pi / 420)
-        a.append(f"{i},{60 + offset:.1f}")
-        b.append(f"{i},{60 - offset:.1f}")
-        if i % 18 == 0:
-            rungs.append(
-                f"<line x1='{i}' y1='{60 + offset:.1f}' x2='{i}' y2='{60 - offset:.1f}' "
-                "stroke='#b6ff3c' stroke-width='3' opacity='.55'/>"
-            )
-    svg = (
-        "<svg xmlns='http://www.w3.org/2000/svg' width='420' height='120'>"
-        + "".join(rungs)
-        + f"<polyline points='{' '.join(a)}' fill='none' stroke='#22e4ff' stroke-width='5'/>"
-        + f"<polyline points='{' '.join(b)}' fill='none' stroke='#ff4fd8' stroke-width='5'/>"
-        + "</svg>"
-    )
-    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
-
-
-BASE_CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
-
-html, body, .stApp, button, input { font-family: 'Outfit', sans-serif; }
+html, body, [class*="css"] {
+  font-family: 'Inter', sans-serif;
+}
 
 .stApp {
   background:
-    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--cyan) 17%, transparent), transparent 42%),
-    radial-gradient(ellipse at 95% 12%, color-mix(in srgb, var(--pink) 17%, transparent), transparent 45%),
-    radial-gradient(ellipse at 55% 105%, color-mix(in srgb, var(--violet) 20%, transparent), transparent 50%),
-    var(--bg);
-  background-attachment: fixed;
-  color: var(--text);
-}
-[data-testid="stHeader"] { background: transparent; }
-[data-testid="stHeader"] * { color: var(--text); }
-.block-container { max-width: 1480px; padding-top: 3.8rem; padding-bottom: 3.5rem; }
-
-h1, h2, h3, h4 { font-family: 'Outfit', sans-serif !important; color: var(--text) !important; }
-p, li, label, [data-testid="stMarkdownContainer"] { color: var(--body); overflow-wrap: anywhere; }
-[data-testid="stCaptionContainer"] * { color: var(--muted); }
-hr { border-color: var(--line) !important; }
-
-/* Sidebar */
-[data-testid="stSidebar"] { background: var(--side); border-right: 1px solid var(--line); }
-[data-testid="stSidebar"] p, [data-testid="stSidebar"] label, [data-testid="stSidebar"] button { color: var(--text); }
-[data-testid="stSidebar"] [role="radiogroup"] { gap: 8px; }
-[data-testid="stSidebar"] [role="radiogroup"] > label,
-[data-testid="stSidebar"] [data-testid="stRadioOption"] {
-  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-  padding: 9px 12px; margin: 0; width: 100%; transition: all .18s ease;
-}
-[data-testid="stSidebar"] [role="radiogroup"] > label:hover,
-[data-testid="stSidebar"] [data-testid="stRadioOption"]:hover { border-color: var(--cyan); transform: translateX(3px); }
-[data-testid="stSidebar"] label:has(input:checked) {
-  border-color: var(--pink);
-  background: linear-gradient(100deg, color-mix(in srgb, var(--pink) 28%, var(--card)), color-mix(in srgb, var(--violet) 22%, var(--card)));
+    radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.13), transparent 36%),
+    radial-gradient(circle at 88% 14%, rgba(129, 140, 248, 0.13), transparent 36%),
+    linear-gradient(180deg, #060d18 0%, #091323 100%);
+  color: var(--text-main);
 }
 
-/* Buttons */
-.stButton button, .stDownloadButton button {
-  background: var(--card); border: 1px solid var(--line); color: var(--text);
-  border-radius: 999px; min-height: 46px; font-weight: 600; transition: all .2s ease;
+[data-testid="stHeader"] {
+  background: rgba(6, 13, 24, 0.78);
+  backdrop-filter: blur(12px);
 }
-.stButton button p, .stDownloadButton button p { color: inherit; font-weight: inherit; }
-.stButton button:hover, .stDownloadButton button:hover { border-color: var(--cyan); color: var(--text); transform: translateY(-2px); }
-.stButton button[kind="primary"], .stButton button[data-testid="stBaseButton-primary"] {
-  background: linear-gradient(95deg, #d9159f, #7c3aed, #0b7fb8, #d9159f);
-  background-size: 300% 100%; animation: flow 7s linear infinite;
-  border: none; color: #fff; font-weight: 700; min-height: 52px;
-  box-shadow: 0 10px 28px rgba(217, 21, 159, .35);
-}
-.stButton button[kind="primary"]:hover { color: #fff; }
 
-.stButton button[kind="primary"] *, .stButton button[data-testid="stBaseButton-primary"] * { color: #fff !important; }
-[data-testid="stSidebar"] [data-testid="stRadio"], [data-testid="stSidebar"] [role="radiogroup"]:not([aria-orientation="horizontal"]) > * { width: 100%; }
-[data-testid="stFileChip"], [data-testid="stFileUploaderFile"], [data-testid="stFileChips"] > div > div { background: var(--card) !important; }
-[data-testid="stFileChip"] * { color: var(--text) !important; }
+[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, #081221 0%, #060e1a 100%);
+  border-right: 1px solid var(--card-border);
+}
 
-/* Uploader */
-[data-testid="stFileUploader"] section, [data-testid="stFileUploaderDropzone"] {
-  background: var(--soft); border: 2px dashed var(--violet); border-radius: 20px; padding: 1.3rem;
+[data-testid="stSidebar"] * {
+  color: #dbeafe;
 }
-[data-testid="stFileUploader"] section:hover { border-color: var(--cyan); }
-[data-testid="stFileUploader"] section span, [data-testid="stFileUploader"] section small,
-[data-testid="stFileUploader"] section div, [data-testid="stFileUploaderFile"] * { color: var(--body); }
-[data-testid="stFileUploader"] section button { background: var(--card); border: 1px solid var(--cyan); border-radius: 999px; color: var(--text); }
-[data-testid="stFileUploader"] section button * { color: var(--text); }
 
-/* Inputs, alerts, metrics, tabs, expanders, code */
-[data-baseweb="input"], [data-baseweb="base-input"], .stTextInput input {
-  background: var(--soft) !important; color: var(--text) !important; border-color: var(--line) !important;
+.block-container {
+  max-width: 1480px;
+  padding-top: 1.5rem;
+  padding-bottom: 3.5rem;
 }
-[data-testid="stAlert"] > div, [data-testid="stAlertContainer"] {
-  background: var(--soft); border: 1px solid var(--line); border-left: 5px solid var(--cyan); border-radius: 14px;
+
+h1, h2, h3, h4 {
+  font-family: 'Space Grotesk', sans-serif !important;
+  color: var(--text-main) !important;
 }
-[data-testid="stAlert"] * { color: var(--text); }
+
+p, label, [data-testid="stMarkdownContainer"] {
+  color: var(--text-body);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+[data-testid="stCodeBlock"] pre {
+  font-family: 'JetBrains Mono', monospace !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.stButton > button[kind="primary"] {
+  background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  color: #ffffff !important;
+  font-weight: 700;
+  font-size: 0.98rem;
+  min-height: 48px;
+  border-radius: 13px;
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.25);
+  transition: all 0.2s ease;
+}
+
+.stButton > button[kind="primary"]:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(56, 189, 248, 0.38);
+  border-color: #7dd3fc;
+}
+
+.stButton > button, .stDownloadButton > button {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  color: var(--text-main);
+  border-radius: 12px;
+  min-height: 44px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.stButton > button:hover, .stDownloadButton > button:hover {
+  border-color: var(--accent);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+[data-testid="stFileUploader"] section {
+  background: var(--card-bg-soft);
+  border: 1.5px dashed rgba(56, 189, 248, 0.45);
+  border-radius: 16px;
+  padding: 1rem;
+}
+
 [data-testid="stMetric"] {
-  background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--cyan);
-  border-radius: 16px; padding: 14px 16px; box-shadow: var(--glow);
-}
-[data-testid="stColumn"] [data-testid="stColumn"]:nth-of-type(2) [data-testid="stMetric"] { border-top-color: var(--pink); }
-[data-testid="stColumn"] [data-testid="stColumn"]:nth-of-type(3) [data-testid="stMetric"] { border-top-color: var(--lime); }
-[data-testid="stMetricLabel"] * { color: var(--muted); font-size: .8rem; }
-[data-testid="stMetricValue"], [data-testid="stMetricValue"] * { color: var(--text); font-size: 1.35rem; font-weight: 700; }
-[data-testid="stTabs"] [role="tab"] p { font-weight: 600; }
-[data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color: var(--pink); }
-[data-testid="stExpander"] details { background: var(--soft); border: 1px solid var(--line); border-radius: 16px; }
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * { color: var(--text); }
-[data-testid="stCode"] pre, [data-testid="stCodeBlock"] pre {
-  background: var(--soft) !important; border: 1px solid var(--line); white-space: pre-wrap; max-height: 220px;
-}
-[data-testid="stCode"] code, [data-testid="stCodeBlock"] code {
-  font-family: 'JetBrains Mono', monospace; color: var(--text) !important; background: transparent;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
 }
 
-/* Hero */
-.hero {
-  position: relative; overflow: hidden; padding: 34px 36px; border-radius: 28px; margin-bottom: 26px;
-  background: linear-gradient(115deg, #1b0b4b 0%, #4a1287 55%, #9b1175 100%);
-  box-shadow: 0 18px 50px rgba(124, 58, 237, .35);
+[data-testid="stMetricLabel"] {
+  color: var(--text-muted) !important;
+  font-size: 0.8rem !important;
 }
-.hero::after {
-  content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 46%;
-  background: url('HELIX') repeat-x left center / 420px 120px;
-  animation: spin 14s linear infinite; opacity: .85;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%); mask-image: linear-gradient(90deg, transparent, #000 40%);
-}
-.hero > div { position: relative; z-index: 1; max-width: 60%; }
-.hero .hero-title { font-size: 2.7rem; font-weight: 800; line-height: 1.08; letter-spacing: -.03em; color: #fff; }
-.hero .hero-title span { color: #22e4ff; }
-.hero .hero-sub { color: #e9dcff; margin: 10px 0 16px; font-size: 1rem; }
-.chip {
-  display: inline-block; padding: 5px 13px; margin: 0 8px 6px 0; border-radius: 999px;
-  font-size: .76rem; font-weight: 700; color: #12082b;
-}
-.chip.c1 { background: #22e4ff; } .chip.c2 { background: #ff8ae4; } .chip.c3 { background: #b6ff3c; }
 
-/* Cards */
+[data-testid="stMetricValue"] {
+  color: var(--text-main) !important;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1.45rem !important;
+}
+
+[data-testid="stExpander"] {
+  background: var(--card-bg-soft);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+}
+
+hr {
+  border-color: var(--card-border) !important;
+}
+</style>
+"""
+
+LIGHT_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  color-scheme: light;
+  --bg-main: #f3f7fc;
+  --card-bg: #ffffff;
+  --card-bg-soft: #f8fbff;
+  --card-border: #d8e3f0;
+  --card-hover: #38bdf8;
+  --text-main: #0f172a;
+  --text-body: #334155;
+  --text-muted: #64748b;
+  --accent: #0284c7;
+  --accent-secondary: #4f46e5;
+  --banner-bg: linear-gradient(120deg, #e6f3ff 0%, #eef2ff 55%, #f5f3ff 100%);
+  --banner-border: #bae6fd;
+  --pill-bg: #ecfdf5;
+  --pill-border: #6ee7b7;
+  --pill-text: #047857;
+  --tag-bg: #e0f2fe;
+  --tag-border: #bae6fd;
+  --tag-text: #0369a1;
+  --empty-bg: #ffffff;
+  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+
+html, body, [class*="css"] {
+  font-family: 'Inter', sans-serif;
+}
+
+.stApp {
+  background:
+    radial-gradient(circle at 10% 6%, rgba(186, 230, 253, 0.45), transparent 36%),
+    radial-gradient(circle at 90% 10%, rgba(221, 214, 254, 0.40), transparent 36%),
+    #f3f7fc;
+  color: var(--text-main);
+}
+
+[data-testid="stHeader"] {
+  background: rgba(243, 247, 252, 0.86);
+  backdrop-filter: blur(12px);
+}
+
+[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, #eaf1fa 0%, #f4f8fd 100%);
+  border-right: 1px solid var(--card-border);
+}
+
+[data-testid="stSidebar"] * {
+  color: #1e293b;
+}
+
+.block-container {
+  max-width: 1480px;
+  padding-top: 1.5rem;
+  padding-bottom: 3.5rem;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Space Grotesk', sans-serif !important;
+  color: var(--text-main) !important;
+}
+
+p, label, [data-testid="stMarkdownContainer"] {
+  color: var(--text-body);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+[data-testid="stCodeBlock"] pre {
+  font-family: 'JetBrains Mono', monospace !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.stButton > button[kind="primary"] {
+  background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+  border: none;
+  color: #ffffff !important;
+  font-weight: 700;
+  font-size: 0.98rem;
+  min-height: 48px;
+  border-radius: 13px;
+  box-shadow: 0 8px 20px rgba(2, 132, 199, 0.22);
+  transition: all 0.2s ease;
+}
+
+.stButton > button[kind="primary"]:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(79, 70, 229, 0.28);
+}
+
+.stButton > button, .stDownloadButton > button {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  border-radius: 12px;
+  min-height: 44px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.stButton > button:hover, .stDownloadButton > button:hover {
+  border-color: #0284c7;
+  color: #0284c7;
+  background: #f8fafc;
+}
+
+[data-testid="stFileUploader"] section {
+  background: #ffffff;
+  border: 1.5px dashed #7dd3fc;
+  border-radius: 16px;
+  padding: 1rem;
+}
+
+[data-testid="stFileUploader"] section * {
+  color: #334155;
+}
+
+[data-testid="stMetric"] {
+  background: #ffffff;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+[data-testid="stMetricLabel"] {
+  color: var(--text-muted) !important;
+  font-size: 0.8rem !important;
+}
+
+[data-testid="stMetricValue"] {
+  color: #0f172a !important;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1.45rem !important;
+}
+
+[data-testid="stExpander"] {
+  background: #ffffff;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+}
+
+[data-testid="stAlert"] {
+  border-radius: 14px;
+}
+
+hr {
+  border-color: var(--card-border) !important;
+}
+</style>
+"""
+
+SHARED_COMPONENTS_CSS = """
+<style>
+.top-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 22px 28px;
+  border-radius: 20px;
+  background: var(--banner-bg);
+  border: 1px solid var(--banner-border);
+  margin-bottom: 22px;
+  box-shadow: var(--shadow-card);
+}
+
+.banner-title {
+  font: 700 1.8rem 'Space Grotesk', sans-serif;
+  color: var(--text-main);
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.banner-title span {
+  background: linear-gradient(90deg, var(--accent), var(--accent-secondary));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.banner-sub {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  margin-top: 4px;
+}
+
 .status-pill {
-  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px;
-  border: 1px solid var(--lime); color: var(--lime); font-size: .78rem; font-weight: 700;
-}
-.pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
-.verdict-box, .section-card, .meta-chip {
-  background: var(--card); border: 1px solid var(--line); box-shadow: var(--glow);
-}
-.verdict-box { border-radius: 24px; padding: 24px; margin-bottom: 16px; display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
-.verdict-text { flex: 1; min-width: 220px; }
-.ring { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; }
-.ring div {
-  width: 88px; height: 88px; border-radius: 50%; background: var(--card); display: grid; place-items: center;
-  font-size: 1.5rem; font-weight: 800; color: var(--text);
-}
-.verdict-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; }
-.verdict-main { font-size: 1.9rem; font-weight: 800; line-height: 1.15; margin: 8px 0 4px; }
-.verdict-sub { color: var(--muted); font-size: .86rem; }
-.meta-strip { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
-.meta-chip { border-radius: 999px; padding: 6px 14px; font-size: .78rem; }
-.meta-chip b { color: var(--cyan); }
-.section-card { border-radius: 20px; padding: 18px 20px; margin-bottom: 14px; transition: all .2s ease; }
-.section-card:hover { border-color: var(--pink); transform: translateY(-3px); }
-.info-card-tall { height: 100%; min-height: 230px; display: flex; flex-direction: column; justify-content: space-between; }
-.card-kicker {
-  font-family: 'JetBrains Mono', monospace; color: var(--cyan); font-size: .72rem; font-weight: 600;
-  letter-spacing: .12em; text-transform: uppercase; margin-bottom: 8px;
-}
-.report-tag {
-  display: inline-block; width: fit-content; margin-top: 10px; padding: 4px 11px; border-radius: 999px;
-  border: 1px solid var(--violet); color: var(--violet); font-size: .72rem; font-weight: 700;
-}
-.empty-state {
-  text-align: center; padding: 44px 24px; border-radius: 24px; border: 2px solid transparent;
-  background: linear-gradient(var(--card), var(--card)) padding-box,
-              linear-gradient(135deg, var(--cyan), var(--violet), var(--pink)) border-box;
-  box-shadow: var(--glow);
-}
-.empty-state p { color: var(--muted); max-width: 520px; margin: 0 auto; line-height: 1.6; }
-.scanner {
-  position: relative; width: 120px; height: 120px; margin: 0 auto 12px; border-radius: 50%;
-  display: grid; place-items: center; font-size: 2.8rem; border: 1px solid var(--line);
-}
-.scanner::before {
-  content: ""; position: absolute; inset: -1px; border-radius: 50%;
-  background: conic-gradient(transparent 65%, var(--cyan));
-  -webkit-mask: radial-gradient(circle, transparent 56px, #000 57px); mask: radial-gradient(circle, transparent 56px, #000 57px);
-  animation: turn 2.8s linear infinite;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  color: var(--pill-text);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
-@keyframes flow { to { background-position: 300% 0; } }
-@keyframes spin { to { background-position: 420px center; } }
-@keyframes turn { to { transform: rotate(360deg); } }
-@keyframes pulse { 50% { opacity: .35; transform: scale(1.35); } }
-@media (max-width: 800px) { .hero > div { max-width: 100%; } .hero::after { opacity: .18; width: 100%; } .hero .hero-title { font-size: 2rem; } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.verdict-box {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  padding: 22px 24px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+.verdict-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.verdict-badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.verdict-main {
+  font: 700 1.85rem 'Space Grotesk', sans-serif;
+  margin: 8px 0 4px;
+}
+
+.verdict-sub {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.conf-bar-bg {
+  width: 100%;
+  height: 8px;
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 14px;
+}
+
+.conf-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.5s ease;
+}
+
+.meta-strip {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0 14px;
+}
+
+.meta-chip {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  color: var(--text-body);
+}
+
+.meta-chip b {
+  color: var(--accent);
+}
+
+.section-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.section-card:hover {
+  border-color: var(--card-hover);
+}
+
+.info-card-tall {
+  height: 100%;
+  min-height: 210px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.card-kicker {
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.report-tag {
+  display: inline-block;
+  width: fit-content;
+  background: var(--tag-bg);
+  border: 1px solid var(--tag-border);
+  color: var(--tag-text);
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-top: 10px;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 64px 28px;
+  border-radius: 20px;
+  border: 1.5px dashed var(--card-border);
+  background: var(--empty-bg);
+  box-shadow: var(--shadow-card);
+}
+
+.empty-state h3, .empty-state h4 {
+  color: var(--text-main) !important;
+  margin-bottom: 8px;
+}
+
+.empty-state p {
+  color: var(--text-muted);
+  max-width: 520px;
+  margin: 0 auto;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+</style>
 """
 
 
 def apply_theme(theme: str) -> None:
-    palette = PALETTES[theme]
-    variables = "".join(f"--{k}:{v};" for k, v in palette.items() if k != "scheme")
-    root = f":root {{ color-scheme: {palette['scheme']}; {variables} }}"
-    html_block(f"<style>\n{BASE_CSS.replace('HELIX', helix_uri())}\n{root}\n</style>")
+    html_block(DARK_CSS if theme == "Dark" else LIGHT_CSS)
+    html_block(SHARED_COMPONENTS_CSS)
 
 
 # ============================== HELPERS ==============================
@@ -347,20 +639,21 @@ def render_analysis_panel(
     )
 
     # 1. Verdict Banner
-    ring_text = f"{conf_pct}%" if isinstance(confidence, (int, float)) else "n/a"
     html_block(
         f"""
-        <div class="verdict-box" style="border: 2px solid {color};">
-            <div class="ring" style="background: conic-gradient({color} {conf_pct}%, rgba(148,163,184,0.22) 0);">
-                <div>{ring_text}</div>
+        <div class="verdict-box" style="border-left: 5px solid {color};">
+            <div class="verdict-header">
+                <span class="card-kicker" style="margin:0;">COMBINED ASSESSMENT · FORENSIC VERDICT</span>
+                <span class="verdict-badge" style="color:{color}; background:{bg_badge}; border:1px solid {color}55;">
+                    {verdict}
+                </span>
             </div>
-            <div class="verdict-text">
-                <div class="card-kicker">Combined forensic verdict</div>
-                <span class="verdict-badge" style="color:{color}; background:{bg_badge};">{verdict}</span>
-                <div class="verdict-main" style="color:{color};">{label}</div>
-                <div class="verdict-sub">
-                    Confidence index: <b>{conf_display}</b> · Watermark, AI detection and pixel-level analysis.
-                </div>
+            <div class="verdict-main" style="color:{color};">{label}</div>
+            <div class="verdict-sub">
+                Confidence Index: <b>{conf_display}</b> · Combined evidence from watermark, AI detection and pixel-level analysis.
+            </div>
+            <div class="conf-bar-bg">
+                <div class="conf-bar-fill" style="width:{conf_pct}%; background:{color};"></div>
             </div>
         </div>
         """
@@ -628,7 +921,7 @@ def render_verify_page(theme: str) -> None:
             html_block(
                 """
                 <div class="empty-state">
-                    <div class="scanner">🧬</div>
+                    <div style="font-size:2.6rem; margin-bottom:10px;">🛡️</div>
                     <h3>Ready for Forensic Inspection</h3>
                     <p>
                         Upload an image and click <b>Run Forensic Verification</b>.
@@ -771,11 +1064,11 @@ def render_model_information() -> None:
 
     html_block(
         """
-        <div class="section-card" style="margin-top:12px;">
+        <div class="top-banner" style="margin-top:12px;">
             <div>
                 <div style="font-size:1.6rem; margin-bottom:6px;">🧬 &nbsp; 🔍</div>
                 <h2 style="margin:0 0 6px; font-size:1.45rem;">One image. Multiple verification layers.</h2>
-                <div style="max-width:850px;">
+                <div class="banner-sub" style="max-width:850px;">
                     ImgDNA combines independent forensic signals instead of relying
                     on a single model. Each layer examines a different aspect of
                     the submitted image, then the system combines the available evidence.
@@ -927,7 +1220,7 @@ def main() -> None:
                 <span style="font-size:1.85rem;">🧬</span>
                 <div>
                     <div style="font:700 1.4rem 'Space Grotesk',sans-serif; letter-spacing:-0.04em;">
-                        Img<span style="color:var(--pink);">DNA</span>
+                        Img<span style="color:#0284c7;">DNA</span>
                     </div>
                     <div style="font-size:0.72rem; opacity:0.75; letter-spacing:0.06em;">FORENSIC MEDIA SUITE</div>
                 </div>
@@ -953,14 +1246,12 @@ def main() -> None:
 
     html_block(
         """
-        <div class="hero">
+        <div class="top-banner">
             <div>
-                <div class="hero-title">Every image has a <span>DNA.</span><br>Let's sequence it.</div>
-                <div class="hero-sub">ImgDNA Forensic Verification · Detect manipulation and check provenance</div>
-                <span class="chip c1">💧 Watermark</span>
-                <span class="chip c2">🧠 AI detection</span>
-                <span class="chip c3">🔬 Pixel forensics</span>
+                <h1 class="banner-title">Img<span>DNA</span> Forensic Verification</h1>
+                <div class="banner-sub">Detect manipulation · Verify authenticity · Watermark Provenance, AI Detection & Pixel Forensics</div>
             </div>
+            <div class="status-pill"><span class="pulse-dot"></span> Multi-Layer Pipeline Active</div>
         </div>
         """
     )
